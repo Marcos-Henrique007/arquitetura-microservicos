@@ -16,7 +16,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = "spring.datasource.url=jdbc:h2:mem:notifications-test;DB_CLOSE_DELAY=-1")
+@SpringBootTest(properties = {
+        "spring.datasource.url=jdbc:h2:mem:notifications-test;DB_CLOSE_DELAY=-1",
+        "task.service.origin=http://localhost:8081"
+})
 @AutoConfigureMockMvc
 class NotificationServiceIntegrationTest {
 
@@ -62,5 +65,38 @@ class NotificationServiceIntegrationTest {
                         .header("Access-Control-Request-Method", "GET"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:8081"));
+    }
+
+    @Test
+    void rejectsRequestsFromUnconfiguredOrigins() throws Exception {
+        mockMvc.perform(options("/api/notificacoes")
+                        .header("Origin", "https://untrusted.example")
+                        .header("Access-Control-Request-Method", "GET"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+    }
+
+    @Test
+    void rejectsInvalidNotificationData() throws Exception {
+        mockMvc.perform(post("/api/notificacoes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"taskId": 0, "message": "Tarefa criada"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/notificacoes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"taskId": 27, "message": "   "}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/notificacoes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"taskId": 27, "message": "%s"}
+                                """.formatted("M".repeat(501))))
+                .andExpect(status().isBadRequest());
     }
 }

@@ -81,4 +81,31 @@ class TaskServiceIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(0)));
     }
+
+    @Test
+    void rejectsInvalidTaskDataAndReturnsNotFoundForUnknownTask() throws Exception {
+        mockMvc.perform(post("/api/tarefas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title": "   ", "description": "Descrição"}
+                                """))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/tarefas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title": "%s"}
+                                """.formatted("T".repeat(121))))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/tarefas")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"title": "Tarefa", "description": "%s"}
+                                """.formatted("D".repeat(1001))))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(get("/api/tarefas/{id}", 999999))
+                .andExpect(status().isNotFound());
+    }
 }
